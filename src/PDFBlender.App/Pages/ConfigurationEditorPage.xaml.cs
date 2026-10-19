@@ -33,6 +33,7 @@ public partial class ConfigurationEditorPage : Page
     private readonly UiToggleSwitch _geometry = new();
     private readonly UiToggleSwitch _microText = new();
     private readonly UiToggleSwitch _copyLayer = new();
+    private readonly UiToggleSwitch _textLayoutPerturbation = new();
     private readonly UiToggleSwitch _hiddenAi = new();
     private readonly UiToggleSwitch _metadata = new();
     private readonly UiToggleSwitch _permissions = new();
@@ -67,7 +68,7 @@ public partial class ConfigurationEditorPage : Page
     private string _selectedIconKey;
     private BlendSettings _settings;
     private readonly Dictionary<FrameworkElement, int> _visibilityVersions = new();
-    private static readonly CopyLayerMode[] CopyLayerModes = [ CopyLayerMode.TextLayoutPerturbation, CopyLayerMode.UnicodeScramble, CopyLayerMode.Numeric, CopyLayerMode.Alphabetic, CopyLayerMode.CustomWarning ];
+    private static readonly CopyLayerMode[] CopyLayerModes = [ CopyLayerMode.UnicodeScramble, CopyLayerMode.Numeric, CopyLayerMode.Alphabetic, CopyLayerMode.CustomWarning ];
 
     internal ConfigurationEditorPage(AppSession session, DialogService dialogs, BlendConfiguration? source, bool isNew, Action back, Action<BlendConfiguration, bool, string, BlendSettings, string, string> save, Action listBack)
     {
@@ -209,6 +210,7 @@ public partial class ConfigurationEditorPage : Page
         _geometry.IsChecked = _settings.GeometryPerturbation;
         _microText.IsChecked = _settings.MicroTextPattern;
         _copyLayer.IsChecked = _settings.CopyLayer != CopyLayerMode.Preserve;
+        _textLayoutPerturbation.IsChecked = _settings.TextLayoutPerturbation || _settings.CopyLayer == CopyLayerMode.TextLayoutPerturbation;
         _hiddenAi.IsChecked = _settings.HiddenAiText;
         _promptInjection.IsChecked = _settings.PromptInjection;
         _promptInjectionText.Text = _settings.PromptInjectionText;
@@ -255,8 +257,8 @@ public partial class ConfigurationEditorPage : Page
         _noiseLevel.SelectedIndex = Math.Max(0, (int)_settings.Noise - 1);
         _textureLevel.ItemsSource = new[] { UiText.Get("low"), UiText.Get("medium"), UiText.Get("high") };
         _textureLevel.SelectedIndex = Math.Max(0, (int)_settings.Texture - 1);
-        _copyLayerMode.ItemsSource = new[] { UiText.Get("textLayoutPerturbation"), UiText.Get("randomUnicode"), UiText.Get("numericCopyLayer"), UiText.Get("alphabeticCopyLayer"), UiText.Get("customWarning") };
-        var modeIndex = Array.IndexOf(CopyLayerModes, _settings.CopyLayer is CopyLayerMode.ReplaceWithGibberish ? CopyLayerMode.UnicodeScramble : _settings.CopyLayer);
+        _copyLayerMode.ItemsSource = new[] { UiText.Get("randomUnicode"), UiText.Get("numericCopyLayer"), UiText.Get("alphabeticCopyLayer"), UiText.Get("customWarning") };
+        var modeIndex = Array.IndexOf(CopyLayerModes, _settings.CopyLayer is CopyLayerMode.ReplaceWithGibberish or CopyLayerMode.TextLayoutPerturbation ? CopyLayerMode.UnicodeScramble : _settings.CopyLayer);
         _copyLayerMode.SelectedIndex = modeIndex >= 0 ? modeIndex : 0;
 
         AddSection(UiText.Get("pageFormat"));
@@ -281,6 +283,7 @@ public partial class ConfigurationEditorPage : Page
 
         AddSection(UiText.Get("copyGroup"));
         AddFeature(UiText.Get("copyLayer"), UiText.Get("copyLayerHint"), _copyLayer, [Labeled(UiText.Get("copyLayerMode"), _copyLayerMode), Labeled(UiText.Get("customWarning"), _copyLayerCustomText)], true);
+        AddFeature(UiText.Get("textLayoutPerturbation"), UiText.Get("textLayoutPerturbationHint"), _textLayoutPerturbation, [], true);
 
         AddSection(UiText.Get("promptInjectionGroup"));
         AddFeature(UiText.Get("hiddenAiText"), UiText.Get("hiddenAiTextHint"), _hiddenAi, [Labeled(UiText.Get("promptTemplates"), _promptTemplates)]);
@@ -299,6 +302,8 @@ public partial class ConfigurationEditorPage : Page
         _copyLayerCustomText.TextChanged += (_, _) => UpdateSaveState();
         _copyLayer.Checked += (_, _) => UpdateCopyPermissionWarning();
         _copyLayer.Unchecked += (_, _) => UpdateCopyPermissionWarning();
+        _textLayoutPerturbation.Checked += (_, _) => { UpdateCopyPermissionWarning(); UpdateSaveState(); };
+        _textLayoutPerturbation.Unchecked += (_, _) => { UpdateCopyPermissionWarning(); UpdateSaveState(); };
         _permissions.Checked += (_, _) => UpdateCopyPermissionWarning();
         _permissions.Unchecked += (_, _) => UpdateCopyPermissionWarning();
         _allowCopying.Checked += (_, _) => UpdateCopyPermissionWarning();
@@ -687,7 +692,7 @@ public partial class ConfigurationEditorPage : Page
     }
     private void UpdateCopyPermissionWarning()
     {
-        var visible = _copyLayer.IsChecked == true && _permissions.IsChecked == true && _allowCopying.IsChecked != true;
+        var visible = (_copyLayer.IsChecked == true || _textLayoutPerturbation.IsChecked == true) && _permissions.IsChecked == true && _allowCopying.IsChecked != true;
         _copyPermissionWarning.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -776,7 +781,7 @@ public partial class ConfigurationEditorPage : Page
     }
     private void UpdateSaveState() {
         var hasName = !string.IsNullOrWhiteSpace(NameBox.Text);
-        var hasFeature = _normalize.IsChecked == true || _pageSize.IsChecked == true || _flatten.IsChecked == true || _watermark.IsChecked == true || _noise.IsChecked == true || _texture.IsChecked == true || _geometry.IsChecked == true || _microText.IsChecked == true || _copyLayer.IsChecked == true || _hiddenAi.IsChecked == true || _promptInjection.IsChecked == true || _metadata.IsChecked == true || _permissions.IsChecked == true;
+        var hasFeature = _normalize.IsChecked == true || _pageSize.IsChecked == true || _flatten.IsChecked == true || _watermark.IsChecked == true || _noise.IsChecked == true || _texture.IsChecked == true || _geometry.IsChecked == true || _microText.IsChecked == true || _copyLayer.IsChecked == true || _textLayoutPerturbation.IsChecked == true || _hiddenAi.IsChecked == true || _promptInjection.IsChecked == true || _metadata.IsChecked == true || _permissions.IsChecked == true;
         SaveButton.IsEnabled = hasName && (!_isNew || hasFeature) && (_copyLayer.IsChecked != true || _copyLayerMode.SelectedIndex < 0 || CopyLayerModes[_copyLayerMode.SelectedIndex] != CopyLayerMode.CustomWarning || !string.IsNullOrWhiteSpace(_copyLayerCustomText.Text)) && (_hiddenAi.IsChecked != true || _selectedPromptTemplateIds.Count > 0);
         var saveTextResource = SaveButton.IsEnabled ? "AccentTextBrush" : "EditorSaveDisabledTextBrush";
 
@@ -829,6 +834,7 @@ public partial class ConfigurationEditorPage : Page
             GeometryPerturbation = _geometry.IsChecked == true,
             MicroTextPattern = _microText.IsChecked == true,
             CopyLayer = _copyLayer.IsChecked == true && _copyLayerMode.SelectedIndex >= 0 ? CopyLayerModes[_copyLayerMode.SelectedIndex] : CopyLayerMode.Preserve,
+            TextLayoutPerturbation = _textLayoutPerturbation.IsChecked == true,
             CopyLayerCustomText = _copyLayerCustomText.Text ?? string.Empty,
             HiddenAiText = _hiddenAi.IsChecked == true,
             PromptTemplateIds = _selectedPromptTemplateIds.ToArray(),

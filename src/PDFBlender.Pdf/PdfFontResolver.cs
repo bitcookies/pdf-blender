@@ -1,5 +1,6 @@
 using PDFBlender.Core.Processing;
 using System.Buffers.Binary;
+using System.Text;
 using PdfSharp.Drawing;
 using PdfSharp.Fonts;
 using PdfSharp.Pdf;
@@ -10,6 +11,9 @@ namespace PDFBlender.Pdf;
 internal sealed class PdfFontResolver : IFontResolver
 {
     private static readonly object Gate = new();
+    private static readonly object CarrierGate = new();
+    private static readonly Dictionary<int, char> CarrierCharacters = new();
+    private const string CarrierPool = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&()*+,./:;=?@[\\]^_{|}~-";
     public static void EnsureInitialized()
     {
         lock (Gate)
@@ -21,6 +25,8 @@ internal sealed class PdfFontResolver : IFontResolver
         {
             "BlenderCjk" => "simhei.ttf",
             "BlenderSymbols" => "seguisym.ttf",
+            "BlenderExtendedCjk" => "SimsunExtG.ttf",
+            "BlenderCarrier" => "arial.ttf",
             _ => "arial.ttf"
         });
 
@@ -33,6 +39,31 @@ internal sealed class PdfFontResolver : IFontResolver
         return bytes;
     }
 
+    public static (string Text, int[] UnicodeCodePoints, string? Family) PrepareText(string text, double size)
+    {
+        var runes = text.EnumerateRunes().ToArray();
+        var needsCarrier = runes.Any(rune =>
+        {
+            try { _ = ForText(rune.ToString(), size); return false; }
+            catch (PdfProcessingException) { return true; }
+        });
+        if (!needsCarrier) return (text, runes.Select(rune => rune.Value).ToArray(), null);
+        var rendered = new StringBuilder(runes.Length);
+        foreach (var rune in runes) rendered.Append(CarrierFor(rune.Value));
+        return (rendered.ToString(), runes.Select(rune => rune.Value).ToArray(), "BlenderCarrier");
+    }
+
+    private static char CarrierFor(int codePoint)
+    {
+        lock (CarrierGate)
+        {
+            if (CarrierCharacters.TryGetValue(codePoint, out var carrier)) return carrier;
+            if (CarrierCharacters.Count >= CarrierPool.Length) throw new PdfProcessingException("pdfFont");
+            carrier = CarrierPool[CarrierCharacters.Count];
+            CarrierCharacters.Add(codePoint, carrier);
+            return carrier;
+        }
+    }
     private static void CheckEmbeddingPermissions(byte[] font)
     {
         if (font.Length < 12) throw new PdfProcessingException("pdfFont");
@@ -51,25 +82,25 @@ internal sealed class PdfFontResolver : IFontResolver
         }
     }
 
-    public static XFont ForText(string text, double size)
+    public static XFont ForText(string text, double size, string? familyOverride = null)
     {
         EnsureInitialized();
         var visible = string.Concat(text.Where(c => !char.IsControl(c)));
-        var families = text.Any(c => c >= 0x2e80)
-            ? new[] { "BlenderCjk", "BlenderLatin", "BlenderSymbols" }
-            : new[] { "BlenderLatin", "BlenderCjk", "BlenderSymbols" };
-        try
+        var families = familyOverride is not null ? new[] { familyOverride } : text.Any(c => c >= 0x2e80)
+            ? new[] { "BlenderCjk", "BlenderExtendedCjk", "BlenderLatin", "BlenderSymbols" }
+            : new[] { "BlenderLatin", "BlenderCjk", "BlenderExtendedCjk", "BlenderSymbols" };
+        foreach (var family in families)
         {
-            foreach (var family in families)
+            try
             {
                 var font = new XFont(family, size, XFontStyleEx.Regular, new XPdfFontOptions(PdfFontEncoding.Unicode));
                 if (GlyphHelper.GlyphIndicesFromString(visible, font).All(glyph => glyph.GlyphIndex != 0)) return font;
             }
-        }
-        catch (PdfProcessingException) { throw; }
-        catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
-        {
-            throw new PdfProcessingException("pdfFont", ex);
+            catch (PdfProcessingException) { }
+            catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+            {
+                throw new PdfProcessingException("pdfFont", ex);
+            }
         }
         throw new PdfProcessingException("pdfFont");
     }

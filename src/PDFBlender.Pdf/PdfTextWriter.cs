@@ -12,7 +12,7 @@ internal sealed class PdfTextWriter(PdfDocument document)
 {
     private readonly Dictionary<(string Family, XFontStyleEx Style), FontMap> _fonts = new();
 
-    public void DrawString(PdfPage page, XGraphics graphics, string text, XFont font, XBrush brush, XPoint point)
+    public void DrawString(PdfPage page, XGraphics graphics, string text, XFont font, XBrush brush, XPoint point, IReadOnlyList<int>? unicodeCodePoints = null)
     {
         graphics.DrawString(text, font, brush, point);
         if (text.Length == 0) return;
@@ -35,16 +35,19 @@ internal sealed class PdfTextWriter(PdfDocument document)
             map = new FontMap(dictionary);
             _fonts.Add(key, map);
         }
-        foreach (var pair in GlyphHelper.GlyphIndicesFromString(text, font))
+        var glyphs = GlyphHelper.GlyphIndicesFromString(text, font).ToArray();
+        for (var i = 0; i < glyphs.Length; i++)
         {
-            map.Characters.TryAdd(pair.GlyphIndex, pair.CodePoint);
-            map.HasSupplementaryCharacters |= pair.CodePoint > char.MaxValue;
+            var codePoint = unicodeCodePoints is not null && i < unicodeCodePoints.Count ? unicodeCodePoints[i] : glyphs[i].CodePoint;
+            map.Characters.TryAdd(glyphs[i].GlyphIndex, codePoint);
+            map.HasSupplementaryCharacters |= codePoint > char.MaxValue;
+            map.HasExplicitMappings |= unicodeCodePoints is not null && codePoint != glyphs[i].CodePoint;
         }
     }
 
     public void Complete()
     {
-        foreach (var map in _fonts.Values.Where(map => map.HasSupplementaryCharacters))
+        foreach (var map in _fonts.Values.Where(map => map.HasSupplementaryCharacters || map.HasExplicitMappings))
         {
             var content = new StringBuilder("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Blender-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n");
             foreach (var batch in map.Characters.OrderBy(pair => pair.Key).Chunk(100))
@@ -70,5 +73,6 @@ internal sealed class PdfTextWriter(PdfDocument document)
         public PdfDictionary Font { get; } = font;
         public Dictionary<ushort, int> Characters { get; } = new();
         public bool HasSupplementaryCharacters { get; set; }
+        public bool HasExplicitMappings { get; set; }
     }
 }

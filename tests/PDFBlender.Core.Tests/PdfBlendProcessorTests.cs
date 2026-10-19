@@ -45,6 +45,17 @@ public sealed class PdfBlendProcessorTests : IDisposable
     private static SKBitmap Render(string path) => Conversion.ToImage(File.ReadAllBytes(path), 0, null, new RenderOptions(72));
     private static PdfDictionary[] Images(PdfDocument pdf) => pdf.Internals.GetAllObjects().OfType<PdfDictionary>().Where(item => item.Elements.GetName("/Subtype") == "/Image").ToArray();
 
+    [Theory]
+    [InlineData(0x2ED3)]
+    [InlineData(0x2FAF)]
+    public void UnsupportedCopyGlyphsUseCarrierAndRetainUnicode(int codePoint)
+    {
+        var original = char.ConvertFromUtf32(codePoint);
+        var prepared = PdfFontResolver.PrepareText(original, 12);
+        Assert.Equal("BlenderCarrier", prepared.Family);
+        Assert.All(prepared.Text, character => Assert.True(char.IsAsciiLetterOrDigit(character) || "!#$%&()*+,./:;=?@[\\]^_{|}~-".Contains(character)));
+        Assert.Equal(new[] { codePoint }, prepared.UnicodeCodePoints);
+    }
     [Fact]
     public async Task DisabledSettingsCopyBytesExactlyAndDoNotOverwrite()
     {
@@ -106,7 +117,7 @@ public sealed class PdfBlendProcessorTests : IDisposable
         }
         input = PathFor("raster-crop.pdf");
         using var before = Render(input);
-        var settings = new BlendSettings { Protection = ProtectionMethod.Flatten, Dpi = 72, ImageQuality = ImageQuality.Lossless, CopyLayer = CopyLayerMode.TextLayoutPerturbation };
+        var settings = new BlendSettings { Protection = ProtectionMethod.Flatten, Dpi = 72, ImageQuality = ImageQuality.Lossless, CopyLayer = CopyLayerMode.Preserve, TextLayoutPerturbation = true };
         var result = await Run(input, settings);
         using var after = Render(result.OutputPath);
         Assert.Equal(before.Width, after.Width);
@@ -220,7 +231,7 @@ public sealed class PdfBlendProcessorTests : IDisposable
         var expected = Text(input).EnumerateRunes().Select(rune => rune.Value).Order().ToArray();
         for (var run = 0; run < 2; run++)
         {
-            var result = await Run(input, baseline with { CopyLayer = CopyLayerMode.TextLayoutPerturbation }, $"math-{run}.pdf");
+            var result = await Run(input, baseline with { CopyLayer = CopyLayerMode.Preserve, TextLayoutPerturbation = true }, $"math-{run}.pdf");
             Assert.Equal(expected, Text(result.OutputPath).EnumerateRunes().Select(rune => rune.Value).Order());
             using var before = Render(plain.OutputPath);
             using var after = Render(result.OutputPath);

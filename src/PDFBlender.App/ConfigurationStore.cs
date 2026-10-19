@@ -13,7 +13,7 @@ internal sealed record ConfigurationDocument(
 
 internal static class ConfigurationStore
 {
-    internal const int CurrentSchemaVersion = 12;
+    internal const int CurrentSchemaVersion = 13;
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
         WriteIndented = true,
@@ -38,9 +38,9 @@ internal static class ConfigurationStore
                 {
                     if (document.SchemaVersion == CurrentSchemaVersion)
                         return NormalizeCurrent(document);
-                    if (document.SchemaVersion == 11)
+                    if (document.SchemaVersion is 11 or 12)
                     {
-                        var migrated = MigrateV11(document);
+                        var migrated = MigrateLegacy(document);
                         Save(migrated);
                         return migrated;
                     }
@@ -77,16 +77,21 @@ internal static class ConfigurationStore
         File.Move(temporaryPath, FilePath, true);
     }
 
-    private static ConfigurationDocument MigrateV11(ConfigurationDocument document)
+    private static ConfigurationDocument MigrateLegacy(ConfigurationDocument document)
     {
         var migratedUsers = (document.UserConfigurations ?? [])
             .Select(configuration => configuration with
             {
                 Settings = (configuration.Settings ?? BlendSettings.Default) with
                 {
-                    CopyLayer = configuration.Settings?.CopyLayer is CopyLayerMode.ReplaceWithGibberish
-                        ? CopyLayerMode.UnicodeScramble
-                        : configuration.Settings?.CopyLayer ?? CopyLayerMode.Preserve
+                    CopyLayer = configuration.Settings?.CopyLayer switch
+                    {
+                        CopyLayerMode.TextLayoutPerturbation => CopyLayerMode.Preserve,
+                        CopyLayerMode.ReplaceWithGibberish => CopyLayerMode.UnicodeScramble,
+                        _ => configuration.Settings?.CopyLayer ?? CopyLayerMode.Preserve
+                    },
+                    TextLayoutPerturbation = configuration.Settings?.TextLayoutPerturbation == true
+                        || configuration.Settings?.CopyLayer == CopyLayerMode.TextLayoutPerturbation
                 }
             })
             .ToList();

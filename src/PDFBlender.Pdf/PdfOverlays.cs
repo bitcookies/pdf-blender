@@ -72,11 +72,11 @@ internal static class PdfOverlays
         });
     }
 
-    public static int CopyLayer(PdfPage page, PigPage source, PageLayout layout, CopyLayerMode mode, string customText, CancellationToken token, PdfTextWriter writer)
+    public static int CopyLayer(PdfPage page, PigPage source, PageLayout layout, CopyLayerMode mode, bool perturbLayout, string customText, CancellationToken token, PdfTextWriter writer)
     {
         var letters = source.Letters.Where(letter => !string.IsNullOrEmpty(letter.Value)).ToArray();
         if (letters.Length == 0) return 0;
-        if (mode == CopyLayerMode.TextLayoutPerturbation)
+        if (perturbLayout || mode == CopyLayerMode.TextLayoutPerturbation)
         {
             for (var i = letters.Length - 1; i > 0; i--)
             {
@@ -91,7 +91,7 @@ internal static class PdfOverlays
                 token.ThrowIfCancellationRequested();
                 var text = mode switch
                 {
-                    CopyLayerMode.TextLayoutPerturbation => letter.Value,
+                    CopyLayerMode.Preserve or CopyLayerMode.TextLayoutPerturbation => letter.Value,
                     CopyLayerMode.UnicodeScramble or CopyLayerMode.ReplaceWithGibberish => RandomText(letter.Value.Length, "αβγδεζηθκλμνξπρστυφχψωабвгдежзийклмнопрстуфхцчшщэюя¤§¶"),
                     CopyLayerMode.Numeric => RandomText(letter.Value.Length, "0123456789"),
                     CopyLayerMode.Alphabetic => RandomText(letter.Value.Length, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"),
@@ -103,14 +103,16 @@ internal static class PdfOverlays
                 var x = layout.OffsetX + point.X * layout.Scale;
                 var y = layout.OffsetY + (layout.SourceHeight - point.Y) * layout.Scale;
                 var size = Math.Clamp(letter.PointSize * layout.Scale, .5, 300);
-                var font = PdfFontResolver.ForText(text, size);
-                var measuredWidth = graphics.MeasureString(text, font).Width;
+                var prepared = PdfFontResolver.PrepareText(text, size);
+                var renderedText = prepared.Text;
+                var font = PdfFontResolver.ForText(renderedText, size, prepared.Family);
+                var measuredWidth = graphics.MeasureString(renderedText, font).Width;
                 var targetWidth = Math.Max(.1, Math.Sqrt(Math.Pow(end.X - point.X, 2) + Math.Pow(end.Y - point.Y, 2)) * layout.Scale);
                 var state = graphics.Save();
                 graphics.TranslateTransform(x, y);
                 graphics.RotateTransform(-Math.Atan2(end.Y - point.Y, end.X - point.X) * 180 / Math.PI);
                 graphics.ScaleTransform(targetWidth / Math.Max(.1, measuredWidth), 1);
-                writer.DrawString(page, graphics, text, font, XBrushes.Black, new XPoint(0, 0));
+                writer.DrawString(page, graphics, renderedText, font, XBrushes.Black, new XPoint(0, 0), prepared.UnicodeCodePoints);
                 graphics.Restore(state);
             }
         });

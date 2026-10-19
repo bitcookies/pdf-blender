@@ -102,7 +102,7 @@ public sealed class PdfBlendProcessor : IBlendProcessor
         using var document = new PdfDocument();
         var textWriter = new PdfTextWriter(document);
         CopyMetadata(source, document, settings);
-        using var pig = settings.CopyLayer == CopyLayerMode.Preserve ? null : PigDocument.Open(input);
+        using var pig = settings.CopyLayer == CopyLayerMode.Preserve && !settings.TextLayoutPerturbation ? null : PigDocument.Open(input);
         var sourceSizes = PDFtoImage.Conversion.GetPageSizes(bytes, null);
         var totalLetters = 0;
         for (var i = 0; i < pageCount; i++)
@@ -117,14 +117,14 @@ public sealed class PdfBlendProcessor : IBlendProcessor
             RasterPageBuilder.Build(page, bytes, i, layout, settings, token);
             PdfOverlays.Watermark(page, settings, textWriter);
             PdfOverlays.HiddenStatements(page, settings, textWriter);
-            if (settings.CopyLayer != CopyLayerMode.Preserve)
+            if (settings.CopyLayer != CopyLayerMode.Preserve || settings.TextLayoutPerturbation)
             {
                 var letters = pig!.GetPage(i + 1);
-                totalLetters += PdfOverlays.CopyLayer(page, letters, layout, settings.CopyLayer, settings.CopyLayerCustomText, token, textWriter);
+                totalLetters += PdfOverlays.CopyLayer(page, letters, layout, settings.CopyLayer, settings.TextLayoutPerturbation, settings.CopyLayerCustomText, token, textWriter);
             }
             progress?.Report(new BlendProgress(i + 1, pageCount, "Raster"));
         }
-        if (pig is not null && totalLetters == 0) throw new PdfProcessingException("pdfNoText");
+        if (pig is not null && settings.CopyLayer != CopyLayerMode.Preserve && totalLetters == 0) throw new PdfProcessingException("pdfNoText");
         ApplyPermissions(document, settings);
         token.ThrowIfCancellationRequested();
         textWriter.Complete();
@@ -147,7 +147,7 @@ public sealed class PdfBlendProcessor : IBlendProcessor
         if (settings.MetadataNormalization)
         {
             document.Info.Creator = string.IsNullOrWhiteSpace(settings.MetadataOrganization) ? "PDF Blender" : settings.MetadataOrganization;
-            document.Info.Elements.SetString("/Producer", "PDF Blender 1.1.1.0");
+            document.Info.Elements.SetString("/Producer", "PDF Blender 1.1.2.0");
             document.Info.ModificationDate = DateTime.UtcNow;
             if (!string.IsNullOrWhiteSpace(settings.MetadataAuthorName)) document.Info.Author = settings.MetadataAuthorName;
         }

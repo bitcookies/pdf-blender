@@ -22,7 +22,7 @@ public static class SettingsValidator
             if (string.IsNullOrWhiteSpace(settings.WatermarkText) || settings.WatermarkText.Length > 2000) errors.Add("validationWatermarkText");
             if (!double.IsFinite(settings.WatermarkAngle) || settings.WatermarkAngle is < -180 or > 180) errors.Add("validationAngle");
         }
-        if ((settings.CopyLayer != CopyLayerMode.Preserve || settings.Noise != NoiseStrength.Off || settings.Texture != TextureStrength.Off || settings.GeometryPerturbation || settings.MicroTextPattern) && !raster) errors.Add("validationFlattenRequired");
+        if ((settings.CopyLayer != CopyLayerMode.Preserve || settings.TextLayoutPerturbation || settings.Noise != NoiseStrength.Off || settings.Texture != TextureStrength.Off || settings.GeometryPerturbation || settings.MicroTextPattern) && !raster) errors.Add("validationFlattenRequired");
         if (settings.CopyLayer == CopyLayerMode.CustomWarning && (string.IsNullOrWhiteSpace(settings.CopyLayerCustomText) || settings.CopyLayerCustomText.Length > 4000)) errors.Add("validationCopyWarning");
         if (settings.HiddenAiText && !settings.PromptInjection && (settings.PromptTemplateIds is null || settings.PromptTemplateIds.Length == 0)) errors.Add("validationPromptTemplates");
         if (settings.PromptInjection && (string.IsNullOrWhiteSpace(settings.PromptInjectionText) || settings.PromptInjectionText.Length > 4000)) errors.Add("validationPrompt");
