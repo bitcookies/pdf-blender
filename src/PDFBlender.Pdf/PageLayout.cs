@@ -9,6 +9,7 @@ namespace PDFBlender.Pdf;
 internal readonly record struct PageLayout(double SourceWidth, double SourceHeight, double Width, double Height, double Scale, double OffsetX, double OffsetY)
 {
     public const double PointsPerMillimeter = 72d / 25.4;
+    public const double MaxPagePixels = 40_000_000;
 
     public static PageLayout Create(double width, double height, BlendSettings settings)
     {
@@ -58,11 +59,39 @@ internal readonly record struct PageLayout(double SourceWidth, double SourceHeig
 
     public (int Width, int Height) Pixels(int dpi)
     {
-        var w = Math.Ceiling(Width * dpi / 72d);
-        var h = Math.Ceiling(Height * dpi / 72d);
-        if (!double.IsFinite(w * h) || w * h > 40_000_000 || w > int.MaxValue || h > int.MaxValue)
+        var (w, h) = PixelDimensions(Width, Height, dpi);
+        if (!double.IsFinite(w * h) || w * h > MaxPagePixels || w > int.MaxValue || h > int.MaxValue)
             throw new PdfProcessingException("pdfPageSize");
         return (Math.Max(1, (int)w), Math.Max(1, (int)h));
+    }
+
+    public static int SafeRenderDpi(double width, double height, int requestedDpi)
+    {
+        if (!double.IsFinite(width) || !double.IsFinite(height) || width <= 0 || height <= 0 || requestedDpi <= 0)
+            throw new PdfProcessingException("pdfInvalid");
+        if (PixelCount(width, height, 1) > MaxPagePixels)
+            throw new PdfProcessingException("pdfPageSize");
+
+        var low = 1;
+        var high = requestedDpi;
+        while (low < high)
+        {
+            var candidate = low + (high - low + 1) / 2;
+            if (PixelCount(width, height, candidate) <= MaxPagePixels)
+                low = candidate;
+            else
+                high = candidate - 1;
+        }
+        return low;
+    }
+
+    private static (double Width, double Height) PixelDimensions(double width, double height, int dpi) =>
+        (Math.Ceiling(width * dpi / 72d), Math.Ceiling(height * dpi / 72d));
+
+    private static double PixelCount(double width, double height, int dpi)
+    {
+        var (pixelWidth, pixelHeight) = PixelDimensions(width, height, dpi);
+        return pixelWidth * pixelHeight;
     }
 }
 

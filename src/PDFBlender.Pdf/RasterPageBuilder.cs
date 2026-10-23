@@ -11,11 +11,12 @@ internal static class RasterPageBuilder
 {
     public static void Build(PdfPage page, byte[] input, int index, PageLayout layout, BlendSettings settings, CancellationToken token)
     {
-        var pixels = layout.Pixels(settings.Dpi);
-        // Rendering uses source dimensions. Bound this allocation independently of output.
-        _ = PageLayout.Create(layout.SourceWidth, layout.SourceHeight, BlendSettings.Default).Pixels(settings.Dpi);
+        var effectiveDpi = Math.Min(
+            PageLayout.SafeRenderDpi(layout.SourceWidth, layout.SourceHeight, settings.Dpi),
+            PageLayout.SafeRenderDpi(layout.Width, layout.Height, settings.Dpi));
+        var pixels = layout.Pixels(effectiveDpi);
         using var png = new MemoryStream();
-        Conversion.SavePng(png, input, index, null, new RenderOptions(settings.Dpi, UseTiling: true));
+        Conversion.SavePng(png, input, index, null, new RenderOptions(effectiveDpi, UseTiling: true));
         token.ThrowIfCancellationRequested();
         png.Position = 0;
         using var source = SKBitmap.Decode(png) ?? throw new PdfProcessingException("pdfInvalid");
@@ -23,7 +24,7 @@ internal static class RasterPageBuilder
         using (var canvas = new SKCanvas(bitmap))
         {
             canvas.Clear(SKColors.White);
-            var pixelScale = settings.Dpi / 72d;
+            var pixelScale = effectiveDpi / 72d;
             var rect = new SKRect((float)(layout.OffsetX * pixelScale), (float)(layout.OffsetY * pixelScale),
                 (float)((layout.OffsetX + layout.SourceWidth * layout.Scale) * pixelScale), (float)((layout.OffsetY + layout.SourceHeight * layout.Scale) * pixelScale));
             canvas.DrawBitmap(source, rect, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));

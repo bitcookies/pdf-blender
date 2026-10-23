@@ -110,7 +110,6 @@ public sealed class PdfBlendProcessor : IBlendProcessor
             token.ThrowIfCancellationRequested();
             var size = sourceSizes[i];
             var layout = PageLayout.Create(size.Width, size.Height, settings);
-            _ = layout.Pixels(settings.Dpi);
             var page = document.AddPage();
             page.Width = XUnit.FromPoint(layout.Width);
             page.Height = XUnit.FromPoint(layout.Height);
@@ -147,7 +146,7 @@ public sealed class PdfBlendProcessor : IBlendProcessor
         if (settings.MetadataNormalization)
         {
             document.Info.Creator = string.IsNullOrWhiteSpace(settings.MetadataOrganization) ? "PDF Blender" : settings.MetadataOrganization;
-            document.Info.Elements.SetString("/Producer", "PDF Blender 1.1.2.0");
+            document.Info.Elements.SetString("/Producer", "PDF Blender 1.1.3.0");
             document.Info.ModificationDate = DateTime.UtcNow;
             if (!string.IsNullOrWhiteSpace(settings.MetadataAuthorName)) document.Info.Author = settings.MetadataAuthorName;
         }

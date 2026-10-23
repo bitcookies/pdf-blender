@@ -355,15 +355,59 @@ public sealed class PdfBlendProcessorTests : IDisposable
     }
 
     [Fact]
+    public void SourceRenderDpiRespectsPixelBudgetUsingActualPageSize()
+    {
+        var dpi = PageLayout.SafeRenderDpi(1323.38, 756.01, 600);
+        Assert.Equal(455, dpi);
+        var pixels = PageLayout.Create(1323.38, 756.01, BlendSettings.Default).Pixels(dpi);
+        Assert.InRange((long)pixels.Width * pixels.Height, 1, (long)PageLayout.MaxPagePixels);
+        Assert.Equal(300, PageLayout.SafeRenderDpi(612, 792, 300));
+    }
+
+    [Theory]
+    [InlineData(0, 100, 600)]
+    [InlineData(double.NaN, 100, 600)]
+    [InlineData(100, double.PositiveInfinity, 600)]
+    [InlineData(100, 100, 0)]
+    public void SourceRenderDpiRejectsInvalidPageSize(double width, double height, int dpi)
+    {
+        var error = Assert.Throws<PdfProcessingException>(() => PageLayout.SafeRenderDpi(width, height, dpi));
+        Assert.Equal("pdfInvalid", error.ErrorKey);
+    }
+
+    [Fact]
+    public async Task LargeSourcePageIsRenderedAtSafeDpiWithoutChangingOutputSize()
+    {
+        var input = PathFor("large-source.pdf");
+        using (var document = new PdfDocument())
+        {
+            var page = document.AddPage();
+            page.Width = XUnit.FromPoint(1323.38);
+            page.Height = XUnit.FromPoint(756.01);
+            using var graphics = XGraphics.FromPdfPage(page);
+            graphics.DrawString("Large source page", new XFont("Arial", 20), XBrushes.Black, new XPoint(30, 40));
+            document.Save(input);
+        }
+        var result = await Run(input, new BlendSettings { Protection = ProtectionMethod.Flatten, Dpi = 600, ImageQuality = ImageQuality.Compact });
+        using var output = PdfReader.Open(result.OutputPath, PdfDocumentOpenMode.Import);
+        var image = Assert.Single(Images(output));
+        Assert.InRange((long)image.Elements.GetInteger("/Width") * image.Elements.GetInteger("/Height"), 1, (long)PageLayout.MaxPagePixels);
+        Assert.True(image.Elements.GetInteger("/Width") < 11029);
+    }
+    [Fact]
     public async Task PixelCapAndCancellationLeaveNoPartialOutput()
     {
-        var error = await Assert.ThrowsAsync<PdfProcessingException>(() => Run(Minimal(), new BlendSettings { Protection = ProtectionMethod.Flatten, NormalizeContentWidth = true, ContentWidthPreset = PageSizePreset.Custom, TargetWidthMillimeters = 2000, Dpi = 600 }));
-        Assert.Equal("pdfPageSize", error.ErrorKey);
+        var capped = await Run(Minimal(), new BlendSettings { Protection = ProtectionMethod.Flatten, NormalizeContentWidth = true, ContentWidthPreset = PageSizePreset.Custom, TargetWidthMillimeters = 2000, Dpi = 600 });
+        using (var output = PdfReader.Open(capped.OutputPath, PdfDocumentOpenMode.Import))
+        {
+            var image = Assert.Single(Images(output));
+            Assert.InRange((long)image.Elements.GetInteger("/Width") * image.Elements.GetInteger("/Height"), 1, (long)PageLayout.MaxPagePixels);
+        }
         Assert.Empty(Directory.GetFiles(_root, "*.tmp"));
         using var cts = new CancellationTokenSource();
         var progress = new InlineProgress<BlendProgress>(_ => cts.Cancel());
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Run(ComplexFixture(), new BlendSettings { Protection = ProtectionMethod.Flatten, Dpi = 72 }, progress: progress, token: cts.Token));
-        Assert.False(File.Exists(PathFor("output.pdf")));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Run(ComplexFixture(), new BlendSettings { Protection = ProtectionMethod.Flatten, Dpi = 72 }, "cancelled.pdf", progress, cts.Token));
+        Assert.False(File.Exists(PathFor("cancelled.pdf")));
         Assert.Empty(Directory.GetFiles(_root, "*.tmp"));
     }
 
