@@ -45,6 +45,8 @@ public partial class ConfigurationEditorPage : Page
     private readonly ComboBox _textureLevel = new();
     private readonly UiTextBox _promptInjectionText = new();
     private readonly UiTextBox _copyLayerCustomText = new();
+    private FrameworkElement? _copyLayerCustomTextRow;
+    private int _copyLayerCustomTextVisibilityVersion;
     private readonly UiTextBox _metadataAuthor = new();
     private readonly UiTextBox _metadataOrganization = new();
     private readonly UiTextBox _metadataCopyright = new();
@@ -282,7 +284,9 @@ public partial class ConfigurationEditorPage : Page
         AddFeature(UiText.Get("microTextPattern"), UiText.Get("microTextPatternHint"), _microText, [], true);
 
         AddSection(UiText.Get("copyGroup"));
-        AddFeature(UiText.Get("copyLayer"), UiText.Get("copyLayerHint"), _copyLayer, [Labeled(UiText.Get("copyLayerMode"), _copyLayerMode), Labeled(UiText.Get("customWarning"), _copyLayerCustomText)], true);
+        var customWarningRow = Labeled(UiText.Get("customWarning"), _copyLayerCustomText);
+        _copyLayerCustomTextRow = customWarningRow as FrameworkElement;
+        AddFeature(UiText.Get("copyLayer"), UiText.Get("copyLayerHint"), _copyLayer, [Labeled(UiText.Get("copyLayerMode"), _copyLayerMode), customWarningRow], true);
         AddFeature(UiText.Get("textLayoutPerturbation"), UiText.Get("textLayoutPerturbationHint"), _textLayoutPerturbation, [], true);
 
         AddSection(UiText.Get("promptInjectionGroup"));
@@ -592,7 +596,70 @@ public partial class ConfigurationEditorPage : Page
 
     private void UpdateCopyLayerDetailsVisibility()
     {
-        SetControlRowVisibility(_copyLayerCustomText, _copyLayerMode.SelectedIndex >= 0 && CopyLayerModes[_copyLayerMode.SelectedIndex] == CopyLayerMode.CustomWarning ? Visibility.Visible : Visibility.Collapsed);
+        if (_copyLayerCustomTextRow is null)
+            return;
+
+        var isCustomWarning = _copyLayerMode.SelectedIndex >= 0 &&
+            CopyLayerModes[_copyLayerMode.SelectedIndex] == CopyLayerMode.CustomWarning;
+        var row = _copyLayerCustomTextRow;
+        var version = ++_copyLayerCustomTextVisibilityVersion;
+        row.BeginAnimation(FrameworkElement.HeightProperty, null);
+
+        if (!IsLoaded || !SystemParameters.ClientAreaAnimation)
+        {
+            row.Visibility = isCustomWarning ? Visibility.Visible : Visibility.Collapsed;
+            row.Height = isCustomWarning ? double.NaN : 0;
+            return;
+        }
+
+        if (isCustomWarning)
+        {
+            // Make the row visible at zero height first, then measure its natural size.
+            // This prevents a flash while retaining a smooth expansion.
+            row.Visibility = Visibility.Visible;
+            row.Height = double.NaN;
+            row.UpdateLayout();
+            var availableWidth = FeaturePanel.ActualWidth > 0 ? FeaturePanel.ActualWidth : 760;
+            row.Measure(new Size(availableWidth, double.PositiveInfinity));
+            var target = Math.Max(1, row.DesiredSize.Height);
+            row.Height = 0;
+            var animation = new DoubleAnimation(0, target, TimeSpan.FromMilliseconds(160))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            animation.Completed += (_, _) =>
+            {
+                if (version != _copyLayerCustomTextVisibilityVersion)
+                    return;
+                row.BeginAnimation(FrameworkElement.HeightProperty, null);
+                row.Height = double.NaN;
+            };
+            row.BeginAnimation(FrameworkElement.HeightProperty, animation);
+            return;
+        }
+
+        if (row.Visibility != Visibility.Visible || row.ActualHeight <= 0)
+        {
+            row.Visibility = Visibility.Collapsed;
+            row.Height = 0;
+            return;
+        }
+
+        var currentHeight = Math.Max(row.ActualHeight, row.DesiredSize.Height);
+        row.Height = currentHeight;
+        var collapseAnimation = new DoubleAnimation(currentHeight, 0, TimeSpan.FromMilliseconds(140))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+        };
+        collapseAnimation.Completed += (_, _) =>
+        {
+            if (version != _copyLayerCustomTextVisibilityVersion)
+                return;
+            row.BeginAnimation(FrameworkElement.HeightProperty, null);
+            row.Height = 0;
+            row.Visibility = Visibility.Collapsed;
+        };
+        row.BeginAnimation(FrameworkElement.HeightProperty, collapseAnimation);
     }
     private UIElement Labeled(string label, Control control)
     {
@@ -724,6 +791,7 @@ public partial class ConfigurationEditorPage : Page
 
         if (!IsLoaded || !SystemParameters.ClientAreaAnimation)
         {
+            control.Visibility = visibility;
             row.Visibility = visibility;
             row.Height = show ? double.NaN : 0;
             return;
@@ -731,6 +799,7 @@ public partial class ConfigurationEditorPage : Page
 
         if (show)
         {
+            control.Visibility = Visibility.Visible;
             row.Visibility = Visibility.Visible;
             row.Height = double.NaN;
             row.UpdateLayout();
@@ -765,6 +834,7 @@ public partial class ConfigurationEditorPage : Page
         }
 
         row.Height = currentHeight;
+        control.Visibility = Visibility.Collapsed;
         var collapseAnimation = new DoubleAnimation(currentHeight, 0, TimeSpan.FromMilliseconds(140))
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
