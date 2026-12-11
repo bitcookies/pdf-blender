@@ -28,6 +28,13 @@ public static class SettingsValidator
         if (settings.PromptInjection && (string.IsNullOrWhiteSpace(settings.PromptInjectionText) || settings.PromptInjectionText.Length > 4000)) errors.Add("validationPrompt");
         if (settings.MetadataAuthorName.Length > 200 || settings.MetadataOrganization.Length > 200 || settings.MetadataCopyright.Length > 500) errors.Add("validationMetadata");
         if (settings.GanAdversarialPerturbation) errors.Add("validationGanUnsupported");
+        if (raster && settings.CopyLayer == CopyLayerMode.Alphabetic && !Enum.IsDefined(settings.CopyLetterCase)) errors.Add("validationLetterCase");
+        if (raster && settings.CopyLayer == CopyLayerMode.CustomCharset && !CopyCharacterPools.IsValid(settings.CopyCharacterPool)) errors.Add("validationCharacterPool");
+        if (settings.HiddenAiText && !Enum.IsDefined(settings.PromptLanguage)) errors.Add("validationTemplateLanguage");
+        if ((settings.HiddenAiText || settings.PromptInjection) && !Enum.IsDefined(settings.HiddenPlacement)) errors.Add("validationHiddenPlacement");
+        if (settings.HiddenAiText && (settings.PromptTemplateIds is null || settings.PromptTemplateIds.Any(id => !PromptTemplateCatalog.Ids.Contains(id)))) errors.Add("validationPromptTemplates");
+        if (settings.Watermark != WatermarkStyle.None && settings.WatermarkOpacityPercent is double opacity && (!double.IsFinite(opacity) || opacity < 1 || opacity > 50)) errors.Add("validationWatermarkOpacity");
+        if (settings.Watermark != WatermarkStyle.None && settings.WatermarkFontSizePoints is double fontSize && (!double.IsFinite(fontSize) || fontSize < 4 || fontSize > 72)) errors.Add("validationWatermarkSize");
         return errors;
     }
 }

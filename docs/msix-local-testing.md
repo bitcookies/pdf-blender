@@ -1,5 +1,7 @@
 # Local MSIX testing and capability review
 
+The current source/package baseline is `1.2.0` / `1.2.0.0`. Build commands use the version declared in `Directory.Build.props` and `packaging/Package.appxmanifest`. The dated capability, signing and shell-icon observations below remain historical evidence for their original packages; they are not a new verification of the current package. See [SPEC.md](../SPEC.md) for current processing behavior and [store-release-check.md](store-release-check.md) for the release procedure.
+
 ## Build commands
 
 ```powershell

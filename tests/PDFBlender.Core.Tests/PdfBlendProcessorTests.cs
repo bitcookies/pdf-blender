@@ -17,7 +17,7 @@ namespace PDFBlender.Core.Tests;
 public sealed class PdfCollection;
 
 [Collection("PDF")]
-public sealed class PdfBlendProcessorTests : IDisposable
+public sealed partial class PdfBlendProcessorTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "pdf-blender-tests", Guid.NewGuid().ToString("N"));
     private readonly PdfBlendProcessor _processor = new();

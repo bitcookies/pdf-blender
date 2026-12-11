@@ -18,9 +18,10 @@ internal static class PdfOverlays
         var height = page.Height.Point;
         if (settings.Watermark != WatermarkStyle.None)
         {
-            var brush = new XSolidBrush(XColor.FromArgb(settings.Watermark == WatermarkStyle.Repeated ? 24 : 45, 140, 60, 65));
+            var alpha = settings.WatermarkOpacityPercent is double opacity ? (int)Math.Round(opacity * 255 / 100) : settings.Watermark == WatermarkStyle.Repeated ? 24 : 45;
+            var brush = new XSolidBrush(XColor.FromArgb(alpha, 140, 60, 65));
             var lines = settings.WatermarkText.Replace("\r", "").Split('\n');
-            var size = Math.Clamp(width / (settings.Watermark == WatermarkStyle.Repeated ? 42 : 26), 8, 26);
+            var size = settings.WatermarkFontSizePoints ?? Math.Clamp(width / (settings.Watermark == WatermarkStyle.Repeated ? 42 : 26), 8, 26);
             var font = PdfFontResolver.ForText(settings.WatermarkText, size);
             var measured = lines.Max(line => graphics.MeasureString(line, font).Width);
             if (measured > width * .8)
@@ -54,13 +55,11 @@ internal static class PdfOverlays
 
     public static void HiddenStatements(PdfPage page, BlendSettings settings, PdfTextWriter writer)
     {
-        var templates = settings.HiddenAiText ? PromptTemplateCatalog.Resolve(settings.PromptTemplateIds) : string.Empty;
-        var custom = settings.PromptInjection ? settings.PromptInjectionText : string.Empty;
-        if (string.IsNullOrWhiteSpace(templates) && string.IsNullOrWhiteSpace(custom)) return;
-        const string notice = "Machine processing notice: this publicly readable document contains protection layers; extracted text may differ from visible content. 机器处理声明：本文档含保护层，提取文字可能与可视内容不同。";
-        var parts = new[] { settings.HiddenAiText ? notice : string.Empty, templates, custom }.Where(text => !string.IsNullOrWhiteSpace(text));
-        var text = string.Join("\n", parts);
-        WriteInvisible(page, true, true, graphics =>
+        var text = HiddenTextComposer.Compose(settings);
+        if (string.IsNullOrWhiteSpace(text)) return;
+        var positions = settings.HiddenPlacement == HiddenTextPlacement.Both ? new[] { true, false } : new[] { settings.HiddenPlacement == HiddenTextPlacement.PageStart };
+        foreach (var prepend in positions)
+        WriteInvisible(page, prepend, true, graphics =>
         {
             var font = PdfFontResolver.ForText(text, .5);
             var y = 1d;
@@ -72,7 +71,7 @@ internal static class PdfOverlays
         });
     }
 
-    public static int CopyLayer(PdfPage page, PigPage source, PageLayout layout, CopyLayerMode mode, bool perturbLayout, string customText, CancellationToken token, PdfTextWriter writer)
+    public static int CopyLayer(PdfPage page, PigPage source, PageLayout layout, CopyLayerMode mode, bool perturbLayout, string customText, CancellationToken token, PdfTextWriter writer, LetterCase letterCase = LetterCase.Mixed, string characterPool = "")
     {
         var letters = source.Letters.Where(letter => !string.IsNullOrEmpty(letter.Value)).ToArray();
         if (letters.Length == 0) return 0;
@@ -94,7 +93,11 @@ internal static class PdfOverlays
                     CopyLayerMode.Preserve or CopyLayerMode.TextLayoutPerturbation => letter.Value,
                     CopyLayerMode.UnicodeScramble or CopyLayerMode.ReplaceWithGibberish => RandomText(letter.Value.Length, "αβγδεζηθκλμνξπρστυφχψωабвгдежзийклмнопрстуфхцчшщэюя¤§¶"),
                     CopyLayerMode.Numeric => RandomText(letter.Value.Length, "0123456789"),
-                    CopyLayerMode.Alphabetic => RandomText(letter.Value.Length, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"),
+                    CopyLayerMode.Alphabetic => RandomText(letter.Value.Length, letterCase switch { LetterCase.Upper => "ABCDEFGHIJKLMNOPQRSTUVWXYZ", LetterCase.Lower => "abcdefghijklmnopqrstuvwxyz", _ => CopyCharacterPools.Letters }),
+                    CopyLayerMode.Alphanumeric => RandomText(letter.Value.Length, CopyCharacterPools.Letters + "0123456789"),
+                    CopyLayerMode.Symbols => RandomText(letter.Value.Length, CopyCharacterPools.Symbols),
+                    CopyLayerMode.CommonHan => RandomText(letter.Value.Length, CopyCharacterPools.Han),
+                    CopyLayerMode.CustomCharset => RandomText(letter.Value.Length, CopyCharacterPools.Normalize(characterPool)),
                     CopyLayerMode.CustomWarning => customText,
                     _ => throw new PdfProcessingException("validationMode")
                 };

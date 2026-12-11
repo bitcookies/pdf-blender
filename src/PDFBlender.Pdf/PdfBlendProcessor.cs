@@ -43,6 +43,12 @@ public sealed class PdfBlendProcessor : IBlendProcessor
     private static BlendResult Process(string input, string final, string temporary, BlendSettings settings, IProgress<BlendProgress>? progress, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        if (settings.CopyLayer == CopyLayerMode.CustomCharset)
+            foreach (var character in CopyCharacterPools.Normalize(settings.CopyCharacterPool))
+            {
+                token.ThrowIfCancellationRequested();
+                _ = PdfFontResolver.ForText(character.ToString(), 12);
+            }
         var bytes = File.ReadAllBytes(input);
         int pageCount;
         try { pageCount = Conversion.GetPageCount(bytes, null); }
@@ -115,12 +121,12 @@ public sealed class PdfBlendProcessor : IBlendProcessor
             page.Height = XUnit.FromPoint(layout.Height);
             RasterPageBuilder.Build(page, bytes, i, layout, settings, token);
             PdfOverlays.Watermark(page, settings, textWriter);
-            PdfOverlays.HiddenStatements(page, settings, textWriter);
             if (settings.CopyLayer != CopyLayerMode.Preserve || settings.TextLayoutPerturbation)
             {
                 var letters = pig!.GetPage(i + 1);
-                totalLetters += PdfOverlays.CopyLayer(page, letters, layout, settings.CopyLayer, settings.TextLayoutPerturbation, settings.CopyLayerCustomText, token, textWriter);
+                totalLetters += PdfOverlays.CopyLayer(page, letters, layout, settings.CopyLayer, settings.TextLayoutPerturbation, settings.CopyLayerCustomText, token, textWriter, settings.CopyLetterCase, settings.CopyCharacterPool);
             }
+            PdfOverlays.HiddenStatements(page, settings, textWriter);
             progress?.Report(new BlendProgress(i + 1, pageCount, "Raster"));
         }
         if (pig is not null && settings.CopyLayer != CopyLayerMode.Preserve && totalLetters == 0) throw new PdfProcessingException("pdfNoText");
@@ -146,7 +152,7 @@ public sealed class PdfBlendProcessor : IBlendProcessor
         if (settings.MetadataNormalization)
         {
             document.Info.Creator = string.IsNullOrWhiteSpace(settings.MetadataOrganization) ? "PDF Blender" : settings.MetadataOrganization;
-            document.Info.Elements.SetString("/Producer", "PDF Blender 1.1.3.0");
+            document.Info.Elements.SetString("/Producer", "PDF Blender 1.2.0.0");
             document.Info.ModificationDate = DateTime.UtcNow;
             if (!string.IsNullOrWhiteSpace(settings.MetadataAuthorName)) document.Info.Author = settings.MetadataAuthorName;
         }

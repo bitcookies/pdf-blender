@@ -39,11 +39,18 @@ public sealed record BlendSettings
     public bool PermissionAllowAnnotations { get; init; }
     public bool PermissionAllowFormFilling { get; init; }
 
+    public LetterCase CopyLetterCase { get; init; } = LetterCase.Mixed;
+    public string CopyCharacterPool { get; init; } = string.Empty;
+    public TemplateLanguage PromptLanguage { get; init; } = TemplateLanguage.Chinese;
+    public HiddenTextPlacement HiddenPlacement { get; init; } = HiddenTextPlacement.PageStart;
+    public double? WatermarkOpacityPercent { get; init; } = null;
+    public double? WatermarkFontSizePoints { get; init; } = null;
+
     public bool Equals(BlendSettings? other)
     {
         if (ReferenceEquals(this, other)) return true;
         if (other is null) return false;
-        return NormalizeContentWidth == other.NormalizeContentWidth && ContentWidthPreset == other.ContentWidthPreset && TargetWidthMillimeters == other.TargetWidthMillimeters
+        return CopyLetterCase == other.CopyLetterCase && CopyCharacterPool == other.CopyCharacterPool && PromptLanguage == other.PromptLanguage && HiddenPlacement == other.HiddenPlacement && WatermarkOpacityPercent == other.WatermarkOpacityPercent && WatermarkFontSizePoints == other.WatermarkFontSizePoints && NormalizeContentWidth == other.NormalizeContentWidth && ContentWidthPreset == other.ContentWidthPreset && TargetWidthMillimeters == other.TargetWidthMillimeters
             && NormalizePageSize == other.NormalizePageSize && PageSize == other.PageSize && PageWidthMillimeters == other.PageWidthMillimeters && PageHeightMillimeters == other.PageHeightMillimeters
             && Protection == other.Protection && ImageQuality == other.ImageQuality && Dpi == other.Dpi && Watermark == other.Watermark && WatermarkAngle == other.WatermarkAngle
             && WatermarkText == other.WatermarkText && Noise == other.Noise && Texture == other.Texture && GeometryPerturbation == other.GeometryPerturbation && MicroTextPattern == other.MicroTextPattern
@@ -64,6 +71,12 @@ public sealed record BlendSettings
         foreach (var id in PromptTemplateIds) hash.Add(id); hash.Add(HiddenAiText); hash.Add(PromptInjection); hash.Add(PromptInjectionText); hash.Add(GanAdversarialPerturbation);
         hash.Add(MetadataNormalization); hash.Add(ProtectionDeclaration); hash.Add(MetadataAuthorName); hash.Add(MetadataOrganization); hash.Add(MetadataCopyright); hash.Add(PermissionRestriction);
         hash.Add(PermissionAllowPrinting); hash.Add(PermissionAllowCopying); hash.Add(PermissionAllowModification); hash.Add(PermissionAllowAnnotations); hash.Add(PermissionAllowFormFilling);
+        hash.Add(CopyLetterCase);
+        hash.Add(CopyCharacterPool);
+        hash.Add(PromptLanguage);
+        hash.Add(HiddenPlacement);
+        hash.Add(WatermarkOpacityPercent);
+        hash.Add(WatermarkFontSizePoints);
         return hash.ToHashCode();
     }
     public static BlendSettings Default => new();

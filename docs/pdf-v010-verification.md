@@ -2,6 +2,8 @@
 
 Date: 2026-10-10. Local Windows / .NET SDK 10.0.401. No user document content was uploaded or logged.
 
+This is a historical v1.0.0.0 record. Its test counts, page-one hidden-text behavior, permission defaults and package checks describe that version only. For current behavior, see [SPEC.md](../SPEC.md), [ARCHITECTURE.md](../ARCHITECTURE.md) and the current regression suite; later changes include schema 13 migration, per-page hidden text, independent copy/layout settings and safe DPI reduction for large pages. Dated release checks are kept in [store-release-check.md](store-release-check.md).
+
 ## Completed checks
 - `dotnet build PDFBlender.slnx -c Release --no-restore`: zero warnings/errors.
 - `dotnet test PDFBlender.slnx -c Release --no-restore`: 37 passed, zero failed/skipped.

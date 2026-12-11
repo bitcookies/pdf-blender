@@ -31,7 +31,11 @@ public enum CopyLayerMode
     ReplaceWithGibberish,
     CustomWarning,
     Numeric,
-    Alphabetic
+    Alphabetic,
+    Alphanumeric,
+    Symbols,
+    CommonHan,
+    CustomCharset
 }
 
 public enum PageSizePreset
@@ -74,3 +78,7 @@ public enum ImageQuality
     High,
     Lossless
 }
+
+public enum LetterCase { Mixed, Upper, Lower }
+public enum TemplateLanguage { Chinese, English, Bilingual }
+public enum HiddenTextPlacement { PageStart, PageEnd, Both }

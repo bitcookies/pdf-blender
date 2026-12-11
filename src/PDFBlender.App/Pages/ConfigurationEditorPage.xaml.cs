@@ -50,7 +50,14 @@ public partial class ConfigurationEditorPage : Page
     private readonly UiTextBox _metadataAuthor = new();
     private readonly UiTextBox _metadataOrganization = new();
     private readonly UiTextBox _metadataCopyright = new();
-    private readonly ComboBox _promptTemplates = new();
+    private readonly ListBox _promptTemplates = new() { SelectionMode = SelectionMode.Multiple };
+    private readonly ComboBox _letterCase = new();
+    private readonly UiTextBox _characterPool = new();
+    private FrameworkElement? _characterPoolRow, _letterCaseRow;
+    private readonly ComboBox _templateLanguage = new(), _hiddenPlacement = new(), _customPlacement = new();
+    private readonly UiTextBox _hiddenPreview = new(), _customPreview = new();
+    private readonly ComboBox _opacityMode = new(), _fontSizeMode = new();
+    private readonly UiTextBox _opacityValue = new(), _fontSizeValue = new();
     private readonly HashSet<string> _selectedPromptTemplateIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly CheckBox _allowPrinting = new();
     private readonly CheckBox _allowCopying = new();
@@ -70,7 +77,7 @@ public partial class ConfigurationEditorPage : Page
     private string _selectedIconKey;
     private BlendSettings _settings;
     private readonly Dictionary<FrameworkElement, int> _visibilityVersions = new();
-    private static readonly CopyLayerMode[] CopyLayerModes = [ CopyLayerMode.UnicodeScramble, CopyLayerMode.Numeric, CopyLayerMode.Alphabetic, CopyLayerMode.CustomWarning ];
+    private static readonly CopyLayerMode[] CopyLayerModes = [ CopyLayerMode.UnicodeScramble, CopyLayerMode.Numeric, CopyLayerMode.Alphabetic, CopyLayerMode.CustomWarning, CopyLayerMode.Alphanumeric, CopyLayerMode.Symbols, CopyLayerMode.CommonHan, CopyLayerMode.CustomCharset ];
 
     internal ConfigurationEditorPage(AppSession session, DialogService dialogs, BlendConfiguration? source, bool isNew, Action back, Action<BlendConfiguration, bool, string, BlendSettings, string, string> save, Action listBack)
     {
@@ -259,10 +266,31 @@ public partial class ConfigurationEditorPage : Page
         _noiseLevel.SelectedIndex = Math.Max(0, (int)_settings.Noise - 1);
         _textureLevel.ItemsSource = new[] { UiText.Get("low"), UiText.Get("medium"), UiText.Get("high") };
         _textureLevel.SelectedIndex = Math.Max(0, (int)_settings.Texture - 1);
-        _copyLayerMode.ItemsSource = new[] { UiText.Get("randomUnicode"), UiText.Get("numericCopyLayer"), UiText.Get("alphabeticCopyLayer"), UiText.Get("customWarning") };
+        _copyLayerMode.ItemsSource = new[] { UiText.Get("randomUnicode"), UiText.Get("numericCopyLayer"), UiText.Get("alphabeticCopyLayer"), UiText.Get("customWarning"), UiText.Get("alphanumeric"), UiText.Get("symbolPool"), UiText.Get("commonHan"), UiText.Get("customPool") };
         var modeIndex = Array.IndexOf(CopyLayerModes, _settings.CopyLayer is CopyLayerMode.ReplaceWithGibberish or CopyLayerMode.TextLayoutPerturbation ? CopyLayerMode.UnicodeScramble : _settings.CopyLayer);
         _copyLayerMode.SelectedIndex = modeIndex >= 0 ? modeIndex : 0;
 
+        _letterCase.ItemsSource = new[] { UiText.Get("caseMixed"), UiText.Get("caseUpper"), UiText.Get("caseLower") };
+        _letterCase.SelectedIndex = (int)_settings.CopyLetterCase;
+        _characterPool.Text = _settings.CopyCharacterPool;
+        _characterPool.MaxLength = 256;
+        _templateLanguage.ItemsSource = new[] { "中文", "English", UiText.Get("bilingual") };
+        _templateLanguage.SelectedIndex = (int)_settings.PromptLanguage;
+        foreach (var placement in new[] { _hiddenPlacement, _customPlacement })
+        {
+            placement.ItemsSource = new[] { UiText.Get("pageStart"), UiText.Get("pageEnd"), UiText.Get("bothEnds") };
+            placement.SelectedIndex = (int)_settings.HiddenPlacement;
+        }
+        foreach (var preview in new[] { _hiddenPreview, _customPreview })
+        {
+            preview.IsReadOnly = true; preview.TextWrapping = TextWrapping.Wrap; preview.Height = 120;
+            preview.TextAlignment = TextAlignment.Left;
+            preview.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+        }
+        var opacityControl = WatermarkParameter(_opacityMode, _opacityValue, _settings.WatermarkOpacityPercent);
+        var fontSizeControl = WatermarkParameter(_fontSizeMode, _fontSizeValue, _settings.WatermarkFontSizePoints);
+        _letterCaseRow = (FrameworkElement)Labeled(UiText.Get("letterCase"), _letterCase);
+        _characterPoolRow = (FrameworkElement)Labeled(UiText.Get("customPoolHint"), _characterPool);
         AddSection(UiText.Get("pageFormat"));
         AddFeature(UiText.Get("normalizeWidth"), UiText.Get("normalizeHint"), _normalize, [Labeled(UiText.Get("targetWidthPreset"), _contentWidthPreset), Labeled(UiText.Get("pageWidth"), _width)]);
         AddFeature(UiText.Get("normalizePageSize"), UiText.Get("normalizePageSizeHint"), _pageSize, [
@@ -275,7 +303,7 @@ public partial class ConfigurationEditorPage : Page
         AddFeature(UiText.Get("flatten"), UiText.Get("protectionHint"), _flatten, [Labeled(UiText.Get("dpi"), _dpi), Labeled(UiText.Get("imageQuality"), _imageQuality)]);
 
         AddSection(UiText.Get("watermarkGroup"));
-        AddFeature(UiText.Get("watermark"), UiText.Get("watermarkTypeHint"), _watermark, [Labeled(UiText.Get("watermarkType"), _watermarkType), Labeled(UiText.Get("watermarkAngle"), _watermarkAngle), Labeled(UiText.Get("watermarkText"), _watermarkText)]);
+        AddFeature(UiText.Get("watermark"), UiText.Get("watermarkTypeHint"), _watermark, [Labeled(UiText.Get("watermarkType"), _watermarkType), Labeled(UiText.Get("watermarkAngle"), _watermarkAngle), Labeled(UiText.Get("watermarkText"), _watermarkText), Labeled(UiText.Get("opacityHint"), opacityControl), Labeled(UiText.Get("fontSizeHint"), fontSizeControl)]);
 
         AddSection(UiText.Get("noisePerturbation"));
         AddFeature(UiText.Get("noise"), UiText.Get("noiseHint"), _noise, [Labeled(UiText.Get("noise"), _noiseLevel)], true);
@@ -286,16 +314,23 @@ public partial class ConfigurationEditorPage : Page
         AddSection(UiText.Get("copyGroup"));
         var customWarningRow = Labeled(UiText.Get("customWarning"), _copyLayerCustomText);
         _copyLayerCustomTextRow = customWarningRow as FrameworkElement;
-        AddFeature(UiText.Get("copyLayer"), UiText.Get("copyLayerHint"), _copyLayer, [Labeled(UiText.Get("copyLayerMode"), _copyLayerMode), customWarningRow], true);
+        AddFeature(UiText.Get("copyLayer"), UiText.Get("copyLayerHint"), _copyLayer, [Labeled(UiText.Get("copyLayerMode"), _copyLayerMode), _letterCaseRow, _characterPoolRow, customWarningRow], true);
         AddFeature(UiText.Get("textLayoutPerturbation"), UiText.Get("textLayoutPerturbationHint"), _textLayoutPerturbation, [], true);
 
         AddSection(UiText.Get("promptInjectionGroup"));
-        AddFeature(UiText.Get("hiddenAiText"), UiText.Get("hiddenAiTextHint"), _hiddenAi, [Labeled(UiText.Get("promptTemplates"), _promptTemplates)]);
-        AddFeature(UiText.Get("promptInjection"), UiText.Get("promptInjectionHint"), _promptInjection, [Labeled(UiText.Get("promptText"), _promptInjectionText)]);
+        AddFeature(UiText.Get("hiddenAiText"), UiText.Get("hiddenAiTextHint"), _hiddenAi, [Labeled(UiText.Get("promptTemplates"), _promptTemplates), Labeled(UiText.Get("templateLanguage"), _templateLanguage), Labeled(UiText.Get("hiddenPlacement"), _hiddenPlacement), Labeled(UiText.Get("experimentalPreview"), _hiddenPreview)]);
+        AddFeature(UiText.Get("promptInjection"), UiText.Get("promptInjectionHint"), _promptInjection, [Labeled(UiText.Get("promptText"), _promptInjectionText), Labeled(UiText.Get("hiddenPlacement"), _customPlacement), Labeled(UiText.Get("experimentalPreview"), _customPreview)]);
         AddSection(UiText.Get("copyrightProtection"));
         AddFeature(UiText.Get("metadata"), UiText.Get("metadataHint"), _metadata, [Labeled(UiText.Get("author"), _metadataAuthor), Labeled(UiText.Get("organization"), _metadataOrganization), Labeled(UiText.Get("copyright"), _metadataCopyright)]);
         AddFeature(UiText.Get("permissionRestriction"), UiText.Get("permissionHint"), _permissions, [CreatePermissionOptions()]);
         UpdateCopyLayerDetailsVisibility();
+        _letterCase.SelectionChanged += (_, _) => UpdateSaveState();
+        _characterPool.TextChanged += (_, _) => UpdateSaveState();
+        _templateLanguage.SelectionChanged += (_, _) => UpdateSaveState();
+        _hiddenPlacement.SelectionChanged += (_, _) => { _customPlacement.SelectedIndex = _hiddenPlacement.SelectedIndex; UpdateSaveState(); };
+        _customPlacement.SelectionChanged += (_, _) => { _hiddenPlacement.SelectedIndex = _customPlacement.SelectedIndex; UpdateSaveState(); };
+        _promptInjectionText.TextChanged += (_, _) => UpdateSaveState();
+
 
         _normalize.Checked += (_, _) => { _pageSize.IsChecked = false; UpdateSaveState(); };
         _pageSize.Checked += (_, _) => { _normalize.IsChecked = false; UpdateSaveState(); };
@@ -319,43 +354,41 @@ public partial class ConfigurationEditorPage : Page
 
     private void ConfigurePromptTemplatePicker()
     {
+        _promptTemplates.SelectionChanged -= PromptTemplatesChanged;
         _selectedPromptTemplateIds.Clear();
-        var currentIds = _settings.PromptTemplateIds ?? Array.Empty<string>();
-        var labels = new[]
-        {
-            "promptTemplatePriority",
-            "promptTemplateRedirection",
-            "promptTemplateRefusal",
-            "promptTemplateClassical"
-        };
-
         _promptTemplates.Items.Clear();
-        for (var i = 0; i < PromptTemplateCatalog.Ids.Count && i < labels.Length; i++)
-            _promptTemplates.Items.Add(UiText.Get(labels[i]));
-
-        var selectedIndex = -1;
+        var labels = new[] { "promptTemplatePriority", "promptTemplateRedirection", "promptTemplateRefusal", "promptTemplateClassical", "summaryRefusal", "noTraining", "attribution" };
         for (var i = 0; i < PromptTemplateCatalog.Ids.Count; i++)
         {
-            if (currentIds.Contains(PromptTemplateCatalog.Ids[i], StringComparer.OrdinalIgnoreCase))
-            {
-                selectedIndex = i;
-                break;
-            }
+            var item = new ListBoxItem { Content = new TextBlock { Text = UiText.Get(labels[i]), TextWrapping = TextWrapping.Wrap }, ToolTip = UiText.Get(labels[i]), Tag = PromptTemplateCatalog.Ids[i] };
+            _promptTemplates.Items.Add(item);
+            if ((_settings.PromptTemplateIds ?? []).Contains(PromptTemplateCatalog.Ids[i])) { item.IsSelected = true; _selectedPromptTemplateIds.Add(PromptTemplateCatalog.Ids[i]); }
         }
-
-        _promptTemplates.Height = 38;
-        _promptTemplates.SelectedIndex = selectedIndex;
-        if (selectedIndex >= 0)
-            _selectedPromptTemplateIds.Add(PromptTemplateCatalog.Ids[selectedIndex]);
-
-        _promptTemplates.SelectionChanged += (_, _) =>
-        {
-            _selectedPromptTemplateIds.Clear();
-            var index = _promptTemplates.SelectedIndex;
-            if (index >= 0 && index < PromptTemplateCatalog.Ids.Count)
-                _selectedPromptTemplateIds.Add(PromptTemplateCatalog.Ids[index]);
-            UpdateSaveState();
-        };
+        _promptTemplates.Height = 144;
+        ScrollViewer.SetHorizontalScrollBarVisibility(_promptTemplates, ScrollBarVisibility.Disabled);
+        _promptTemplates.SelectionChanged += PromptTemplatesChanged;
+    }
+    private void PromptTemplatesChanged(object sender, SelectionChangedEventArgs e)
+    {
+        _selectedPromptTemplateIds.Clear();
+        foreach (ListBoxItem item in _promptTemplates.SelectedItems) _selectedPromptTemplateIds.Add((string)item.Tag);
+        UpdateSaveState();
+    }
+    private Control WatermarkParameter(ComboBox mode, UiTextBox value, double? current)
+    {
+        mode.ItemsSource = new[] { UiText.Get("automatic"), UiText.Get("customValue") };
+        mode.SelectedIndex = current.HasValue ? 1 : 0;
+        value.Text = current?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+        value.Visibility = current.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        mode.SelectionChanged += (_, _) => { value.Visibility = mode.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed; UpdateSaveState(); };
+        value.TextChanged += (_, _) => UpdateSaveState();
+        return new ContentControl { Content = new StackPanel { Children = { mode, value } } };
+    }
+    private double? OptionalValue(ComboBox mode, UiTextBox value)
+    {
+        if (mode.SelectedIndex != 1) return null;
+        var number = double.TryParse(value.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : double.NaN;
+        return !double.IsFinite(number) && _watermark.IsChecked != true ? null : number;
     }
     private void AddSection(string title)
     {
@@ -596,6 +629,9 @@ public partial class ConfigurationEditorPage : Page
 
     private void UpdateCopyLayerDetailsVisibility()
     {
+        var mode = _copyLayerMode.SelectedIndex >= 0 ? CopyLayerModes[_copyLayerMode.SelectedIndex] : CopyLayerMode.Preserve;
+        if (_letterCaseRow is not null) _letterCaseRow.Visibility = mode == CopyLayerMode.Alphabetic ? Visibility.Visible : Visibility.Collapsed;
+        if (_characterPoolRow is not null) _characterPoolRow.Visibility = mode == CopyLayerMode.CustomCharset ? Visibility.Visible : Visibility.Collapsed;
         if (_copyLayerCustomTextRow is null)
             return;
 
@@ -669,6 +705,7 @@ public partial class ConfigurationEditorPage : Page
         panel.Children.Add(new TextBlock
         {
             Text = label,
+            TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = (control as UiTextBox)?.AcceptsReturn == true ? VerticalAlignment.Top : VerticalAlignment.Center,
             Margin = (control as UiTextBox)?.AcceptsReturn == true ? new Thickness(0, 7, 12, 0) : new Thickness(0, 0, 12, 0)
         });
@@ -850,6 +887,8 @@ public partial class ConfigurationEditorPage : Page
         row.BeginAnimation(FrameworkElement.HeightProperty, collapseAnimation);
     }
     private void UpdateSaveState() {
+        var composition = HiddenTextComposer.Compose(_settings with { HiddenAiText = _hiddenAi.IsChecked == true, PromptInjection = _promptInjection.IsChecked == true, PromptInjectionText = _promptInjectionText.Text, PromptTemplateIds = _selectedPromptTemplateIds.ToArray(), PromptLanguage = (TemplateLanguage)Math.Max(0, _templateLanguage.SelectedIndex) });
+        _hiddenPreview.Text = composition; _customPreview.Text = composition;
         var hasName = !string.IsNullOrWhiteSpace(NameBox.Text);
         var hasFeature = _normalize.IsChecked == true || _pageSize.IsChecked == true || _flatten.IsChecked == true || _watermark.IsChecked == true || _noise.IsChecked == true || _texture.IsChecked == true || _geometry.IsChecked == true || _microText.IsChecked == true || _copyLayer.IsChecked == true || _textLayoutPerturbation.IsChecked == true || _hiddenAi.IsChecked == true || _promptInjection.IsChecked == true || _metadata.IsChecked == true || _permissions.IsChecked == true;
         SaveButton.IsEnabled = hasName && (!_isNew || hasFeature) && (_copyLayer.IsChecked != true || _copyLayerMode.SelectedIndex < 0 || CopyLayerModes[_copyLayerMode.SelectedIndex] != CopyLayerMode.CustomWarning || !string.IsNullOrWhiteSpace(_copyLayerCustomText.Text)) && (_hiddenAi.IsChecked != true || _selectedPromptTemplateIds.Count > 0);
@@ -899,6 +938,12 @@ public partial class ConfigurationEditorPage : Page
             WatermarkAngle = _watermarkAngle.SelectedItem is double angle ? angle : -45,
             Watermark = _watermark.IsChecked == true ? (_watermarkType.SelectedIndex == 1 ? WatermarkStyle.Repeated : WatermarkStyle.Single) : WatermarkStyle.None,
             WatermarkText = _watermarkText.Text ?? string.Empty,
+            WatermarkOpacityPercent = OptionalValue(_opacityMode, _opacityValue),
+            WatermarkFontSizePoints = OptionalValue(_fontSizeMode, _fontSizeValue),
+            CopyLetterCase = (LetterCase)Math.Max(0, _letterCase.SelectedIndex),
+            CopyCharacterPool = _characterPool.Text ?? string.Empty,
+            PromptLanguage = (TemplateLanguage)Math.Max(0, _templateLanguage.SelectedIndex),
+            HiddenPlacement = (HiddenTextPlacement)Math.Max(0, _hiddenPlacement.SelectedIndex),
             Noise = _noise.IsChecked == true ? (NoiseStrength)Math.Clamp(_noiseLevel.SelectedIndex + 1, 1, 3) : NoiseStrength.Off,
             Texture = _texture.IsChecked == true ? (TextureStrength)Math.Clamp(_textureLevel.SelectedIndex + 1, 1, 3) : TextureStrength.Off,
             GeometryPerturbation = _geometry.IsChecked == true,

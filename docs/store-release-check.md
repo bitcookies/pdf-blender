@@ -1,5 +1,7 @@
 # Microsoft Store release checks
 
+Current source/package baseline: `1.2.0` / `1.2.0.0`, from `Directory.Build.props` and `packaging/Package.appxmanifest`. The build examples below use that version. Dated verification snapshots retain their original versions and results; they do not certify a later package.
+
 ## Product identity
 
 Use these Partner Center values verbatim:
@@ -16,7 +18,7 @@ Use these Partner Center values verbatim:
 | Store protocol | ms-windows-store://pdp/?productid=9P65NBNQRGVZ |
 | MSA app ID | 116e34fe-9d09-4824-a9ff-f475b44b71ec |
 
-The PFN, SID, Store ID and MSA app ID are not additional manifest identity attributes. Package identity, publisher and publisher display name are declared in the manifest. Version remains 1.1.1.0; the Store version's fourth component is zero.
+The PFN, SID, Store ID and MSA app ID are not additional manifest identity attributes. Package identity, publisher and publisher display name are declared in the manifest. Current package version is 1.2.0.0; the Store version's fourth component is zero.
 
 Product website: https://pdf-blender.vercel.app/
 Privacy policy: https://pdf-blender.vercel.app/privacy
@@ -29,6 +31,7 @@ The website is maintained separately. Keep its published privacy facts and suppo
 Run from the repository root with PowerShell 7:
 
 ```powershell
+dotnet restore PDFBlender.slnx
 dotnet build PDFBlender.slnx -c Release --no-restore
 dotnet test PDFBlender.slnx -c Release --no-build --no-restore
 git diff --check
@@ -40,16 +43,16 @@ Mode 2 clears only its ignored output directory, fully rebuilds all three archit
 The one file to submit is:
 
 ```text
-publish/installer/PDFBlender.Package_1.1.1.0_x86_x64_ARM64_bundle.msixupload
+publish/installer/PDFBlender.Package_1.2.0.0_x86_x64_ARM64_bundle.msixupload
 ```
 
 Standard Visual Studio output contains one bundle and one symbol archive per architecture:
 
 ```text
-PDFBlender.Package_1.1.1.0_x86_x64_ARM64.msixbundle
-PDFBlender.Package_1.1.1.0_x86.appxsym
-PDFBlender.Package_1.1.1.0_x64.appxsym
-PDFBlender.Package_1.1.1.0_ARM64.appxsym
+PDFBlender.Package_1.2.0.0_x86_x64_ARM64.msixbundle
+PDFBlender.Package_1.2.0.0_x86.appxsym
+PDFBlender.Package_1.2.0.0_x64.appxsym
+PDFBlender.Package_1.2.0.0_ARM64.appxsym
 ```
 
 Do not manually merge the symbol archives or rename an ordinary ZIP to simulate a Store upload. Mode 2 preserves the upload created by MSBuild. Packages remain unsigned; Microsoft signs them for Store distribution. No purchased CA certificate, local CER, PFX, USB signing token or MSIX Packaging Tool is required for this build pipeline.
@@ -63,7 +66,7 @@ License files are copied into every application payload. .NET runtime notices ar
 For an existing upload, repeat the static checks without rebuilding:
 
 ```powershell
-pwsh ./packaging/Verify-StorePackage.ps1 -PackagePath ./publish/installer/PDFBlender.Package_1.1.1.0_x86_x64_ARM64_bundle.msixupload
+pwsh ./packaging/Verify-StorePackage.ps1 -PackagePath ./publish/installer/PDFBlender.Package_1.2.0.0_x86_x64_ARM64_bundle.msixupload
 ```
 
 ## Signed local test and WACK
@@ -77,8 +80,8 @@ Install the signed file in publish/local-test, never the unsigned intermediate o
 From an administrator PowerShell 7 session, run the installed Windows App Certification Kit (adjust the SDK path if necessary):
 
 ```powershell
-$wack = 'D:Windows Kits10App Certification Kitappcert.exe'
-$package = Join-Path $PWD 'publish/local-test/PDFBlender.Package_1.1.1.0_x64_LocalTest.msix'
+$wack = 'D:\Windows Kits\10\App Certification Kit\appcert.exe'
+$package = Join-Path $PWD 'publish/local-test/PDFBlender.Package_1.2.0.0_x64_LocalTest.msix'
 $report = Join-Path $PWD 'publish/release-check/wack-report.xml'
 New-Item -ItemType Directory -Path (Split-Path $report) -Force | Out-Null
 & $wack reset

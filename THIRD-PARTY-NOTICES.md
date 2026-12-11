@@ -1,4 +1,4 @@
-# Third-party notices for PDF Blender 1.0
+# Third-party notices for PDF Blender
 
 PDF Blender uses the following unmodified dependencies. No source code was copied from external research projects. These components are compatible with the Windows/.NET desktop packaging pipeline; native binaries are selected separately for x86, x64 and ARM64.
 
